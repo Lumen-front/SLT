@@ -102,18 +102,28 @@ export function SvgFloorMap({ building }: SvgFloorMapProps) {
         </div>
         {floors.length > 0 && (
           <div className="floor-tabs">
-            {floors.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                className={`btn btn-sm ${f.floor_code === currentFloor?.floor_code ? "btn-primary" : ""}`}
-                onClick={() => setActiveFloorCode(f.floor_code)}
-              >
-                {f.floor_code}
-              </button>
-            ))}
+            {floors.map((f) => {
+              const count = (building?.active_alerts ?? []).filter((a) => a.floor_code === f.floor_code).length;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  className={`btn btn-sm ${f.floor_code === currentFloor?.floor_code ? "btn-primary" : ""}`}
+                  onClick={() => setActiveFloorCode(f.floor_code)}
+                >
+                  {f.floor_code}
+                  {count > 0 && <span className="floor-alert-dot">{count}</span>}
+                </button>
+              );
+            })}
           </div>
         )}
+      </div>
+
+      <div className="map-legend">
+        <span className="legend-item"><i className="legend-dot fire" /> Fire Alarm</span>
+        <span className="legend-item"><i className="legend-dot suppression" /> Suppression / Waterflow</span>
+        <span className="legend-item"><i className="legend-dot trouble" /> Trouble / Supervisory</span>
       </div>
 
       <div className="svg-stage" ref={containerRef} dangerouslySetInnerHTML={{ __html: svgMarkup }} />

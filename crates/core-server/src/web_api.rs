@@ -2,7 +2,7 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, Query, State};
 use axum::http::{StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, patch, post};
+use axum::routing::{delete, get, patch, post};
 use axum::{Json, Router};
 use chrono::Utc;
 use rust_embed::Embed;
@@ -45,6 +45,8 @@ pub fn build_router(state: AppState) -> Router {
             "/api/admin/machines/shuffle-reboots",
             post(post_shuffle_reboots),
         )
+        .route("/api/admin/hotlines", post(post_hotline))
+        .route("/api/admin/hotlines/{id}", delete(delete_hotline))
         .fallback(serve_embedded_ui)
         .layer(cors)
         .with_state(state)
@@ -330,7 +332,66 @@ async fn post_floor_svg(
     )
     .await
     {
-        Ok(()) => (StatusCode::OK, Json(json!({ "ok": true }))),
+        Ok(()) => {
+            let _ = state.broadcast_snapshot().await;
+            (StatusCode::OK, Json(json!({ "ok": true })))
+        }
+        Err(err) => api_err(StatusCode::INTERNAL_SERVER_ERROR, err),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct CreateHotlineRequest {
+    label: String,
+    phone_number: String,
+    #[serde(default)]
+    is_primary: bool,
+    #[serde(default)]
+    receive_lte_sms: bool,
+    #[serde(default)]
+    receive_lte_call: bool,
+}
+
+async fn post_hotline(
+    State(state): State<AppState>,
+    Json(req): Json<CreateHotlineRequest>,
+) -> impl IntoResponse {
+    let label = req.label.trim();
+    let phone = req.phone_number.trim();
+    if label.is_empty() || phone.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "label and phone_number are required" })),
+        );
+    }
+    match db::insert_hotline(
+        state.pool(),
+        label,
+        phone,
+        req.is_primary,
+        req.receive_lte_sms,
+        req.receive_lte_call,
+    )
+    .await
+    {
+        Ok(id) => {
+            let _ = state.broadcast_snapshot().await;
+            (StatusCode::CREATED, Json(json!({ "id": id, "ok": true })))
+        }
+        Err(err) => api_err(StatusCode::INTERNAL_SERVER_ERROR, err),
+    }
+}
+
+async fn delete_hotline(State(state): State<AppState>, Path(id): Path<i64>) -> impl IntoResponse {
+    match db::delete_hotline(state.pool(), id).await {
+        Ok(0) => (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": "hotline not found" })),
+        ),
+        Ok(_) => {
+            let _ = state.broadcast_snapshot().await;
+            (StatusCode::OK, Json(json!({ "ok": true })))
+        }
         Err(err) => api_err(StatusCode::INTERNAL_SERVER_ERROR, err),
     }
 }

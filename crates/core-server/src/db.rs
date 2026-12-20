@@ -458,6 +458,36 @@ pub async fn list_hotlines(pool: &SqlitePool) -> Result<Vec<HotlineRow>> {
     Ok(rows)
 }
 
+pub async fn insert_hotline(
+    pool: &SqlitePool,
+    label: &str,
+    phone_number: &str,
+    is_primary: bool,
+    receive_lte_sms: bool,
+    receive_lte_call: bool,
+) -> Result<i64> {
+    let res = sqlx::query(
+        "INSERT INTO hotlines (label, phone_number, is_primary, receive_lte_sms, receive_lte_call)
+         VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(label)
+    .bind(phone_number)
+    .bind(i64::from(is_primary))
+    .bind(i64::from(receive_lte_sms))
+    .bind(i64::from(receive_lte_call))
+    .execute(pool)
+    .await?;
+    Ok(res.last_insert_rowid())
+}
+
+pub async fn delete_hotline(pool: &SqlitePool, id: i64) -> Result<u64> {
+    let res = sqlx::query("DELETE FROM hotlines WHERE id = ?")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(res.rows_affected())
+}
+
 pub async fn list_machines(pool: &SqlitePool) -> Result<Vec<MachineRow>> {
     let rows = sqlx::query_as::<_, MachineRow>(
         "SELECT machine_id, building_id, display_name, os_type, ip_address, app_version,

@@ -109,7 +109,7 @@ export function App() {
         )}
 
         {tab === "admin" && (
-          <AdminManager buildings={buildings} onChanged={refreshSnapshot} />
+          <AdminManager buildings={buildings} hotlines={hotlines} onChanged={refreshSnapshot} />
         )}
       </main>
     </div>

@@ -578,3 +578,91 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+.align-center {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.84rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.input-sm {
+  padding: 0.28rem 0.45rem;
+  font-size: 0.8rem;
+  min-width: 90px;
+}
+
+.hotline-admin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.25rem;
+}
+
+.hotline-admin-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0.55rem;
+  background: #0f172a;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.82rem;
+}
+
+.ml-sm {
+  margin-left: 0.4rem;
+}
+
+.map-legend {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  font-size: 0.78rem;
+  color: var(--muted);
+  margin-bottom: 0.6rem;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.legend-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.legend-dot.fire {
+  background: var(--fire);
+}
+
+.legend-dot.suppression {
+  background: var(--suppression);
+}
+
+.legend-dot.trouble {
+  background: var(--trouble);
+}
+
+.floor-alert-dot {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0 0.38rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: var(--fire);
+  color: #fff;
+}

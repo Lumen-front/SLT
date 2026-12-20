@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import type { DeviceRow, SnapshotBuilding } from "../types";
+import type { DeviceRow, SnapshotBuilding, SnapshotHotline } from "../types";
 
 interface AdminManagerProps {
   buildings: SnapshotBuilding[];
+  hotlines: SnapshotHotline[];
   onChanged: () => Promise<void>;
 }
 
@@ -13,7 +14,7 @@ L04D018,Floor 5 North Corridor Smoke,L05,zone_l05_north,FIRE
 L07M005,Floor 5 Sprinkler Waterflow Switch,L05,zone_l05_sprinkler,SUPPRESSION
 L08M001,Server Room FM-200 Discharge,B1,zone_b1_server,SUPPRESSION`;
 
-export function AdminManager({ buildings, onChanged }: AdminManagerProps) {
+export function AdminManager({ buildings, hotlines, onChanged }: AdminManagerProps) {
   const [selectedBldg, setSelectedBldg] = useState<number>(buildings[0]?.id ?? 1);
   const [renameText, setRenameText] = useState("");
   const [csvText, setCsvText] = useState(SAMPLE_CSV);
@@ -21,6 +22,16 @@ export function AdminManager({ buildings, onChanged }: AdminManagerProps) {
   const [floorName, setFloorName] = useState("Floor 1");
   const [svgText, setSvgText] = useState("");
   const [devices, setDevices] = useState<DeviceRow[]>([]);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editDraft, setEditDraft] = useState<{
+    custom_name: string;
+    floor_code: string;
+    svg_zone_id: string;
+    category: "FIRE" | "SUPPRESSION" | "SYSTEM";
+  }>({ custom_name: "", floor_code: "", svg_zone_id: "", category: "FIRE" });
+  const [hotlineLabel, setHotlineLabel] = useState("");
+  const [hotlinePhone, setHotlinePhone] = useState("");
+  const [hotlinePrimary, setHotlinePrimary] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
 
   useEffect(() => {
@@ -39,6 +50,7 @@ export function AdminManager({ buildings, onChanged }: AdminManagerProps) {
 
   useEffect(() => {
     loadDevices(selectedBldg);
+    setEditingId(null);
   }, [selectedBldg]);
 
   const handleRenameBuilding = async () => {
@@ -71,6 +83,32 @@ export function AdminManager({ buildings, onChanged }: AdminManagerProps) {
     }
   };
 
+  const startEditDevice = (d: DeviceRow) => {
+    setEditingId(d.id);
+    setEditDraft({
+      custom_name: d.custom_name,
+      floor_code: d.floor_code,
+      svg_zone_id: d.svg_zone_id ?? "",
+      category: d.category,
+    });
+  };
+
+  const handleSaveDevice = async (id: number) => {
+    const res = await fetch(`/api/admin/devices/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(editDraft),
+    });
+    if (res.ok) {
+      setStatusMsg("Updated device mapping and broadcasted snapshot.");
+      setEditingId(null);
+      await loadDevices(selectedBldg);
+      await onChanged();
+    } else {
+      setStatusMsg("Failed to update device.");
+    }
+  };
+
   const handleUploadSvg = async () => {
     if (!svgText.trim()) {
       setStatusMsg("Paste SVG markup before uploading.");
@@ -83,8 +121,44 @@ export function AdminManager({ buildings, onChanged }: AdminManagerProps) {
     });
     if (res.ok) {
       setStatusMsg(`Uploaded SVG for Building ${selectedBldg} / ${floorCode}.`);
+      await onChanged();
     } else {
       setStatusMsg("Failed to upload SVG.");
+    }
+  };
+
+  const handleAddHotline = async () => {
+    if (!hotlineLabel.trim() || !hotlinePhone.trim()) {
+      setStatusMsg("Enter both hotline label and phone number.");
+      return;
+    }
+    const res = await fetch("/api/admin/hotlines", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        label: hotlineLabel.trim(),
+        phone_number: hotlinePhone.trim(),
+        is_primary: hotlinePrimary,
+      }),
+    });
+    if (res.ok) {
+      setHotlineLabel("");
+      setHotlinePhone("");
+      setHotlinePrimary(false);
+      setStatusMsg("Added emergency hotline.");
+      await onChanged();
+    } else {
+      setStatusMsg("Failed to add hotline.");
+    }
+  };
+
+  const handleDeleteHotline = async (id: number) => {
+    const res = await fetch(`/api/admin/hotlines/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      setStatusMsg("Removed emergency hotline.");
+      await onChanged();
+    } else {
+      setStatusMsg("Failed to remove hotline.");
     }
   };
 
@@ -122,6 +196,56 @@ export function AdminManager({ buildings, onChanged }: AdminManagerProps) {
               Save Name
             </button>
           </div>
+        </div>
+
+        <div className="admin-card">
+          <h3>Emergency Hotlines</h3>
+          <div className="row">
+            <input
+              className="input"
+              value={hotlineLabel}
+              onChange={(e) => setHotlineLabel(e.target.value)}
+              placeholder="Label (e.g. On-Site Fire Team)"
+            />
+            <input
+              className="input"
+              value={hotlinePhone}
+              onChange={(e) => setHotlinePhone(e.target.value)}
+              placeholder="Phone (e.g. 0901234567)"
+            />
+          </div>
+          <div className="row align-center">
+            <label className="check-label">
+              <input
+                type="checkbox"
+                checked={hotlinePrimary}
+                onChange={(e) => setHotlinePrimary(e.target.checked)}
+              />
+              Primary Hotline
+            </label>
+            <button type="button" className="btn btn-primary" onClick={handleAddHotline}>
+              Add Hotline
+            </button>
+          </div>
+          {hotlines.length > 0 && (
+            <div className="hotline-admin-list">
+              {hotlines.map((h) => (
+                <div key={h.id} className="hotline-admin-item">
+                  <span>
+                    <strong>{h.label}</strong> — <span className="mono">{h.phone_number}</span>
+                    {h.is_primary && <span className="badge badge-fire ml-sm">PRIMARY</span>}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => handleDeleteHotline(h.id)}
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="admin-card">
@@ -164,25 +288,79 @@ export function AdminManager({ buildings, onChanged }: AdminManagerProps) {
             Upload Floor SVG
           </button>
         </div>
+      </div>
 
-        <div className="admin-card">
-          <h3>Mapped Devices ({devices.length})</h3>
-          {devices.length === 0 ? (
-            <div className="muted">No devices mapped for this building yet.</div>
-          ) : (
-            <div className="table-wrap compact">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Address</th>
-                    <th>Name</th>
-                    <th>Floor</th>
-                    <th>Zone ID</th>
-                    <th>Category</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {devices.map((d) => (
+      <div className="admin-card" style={{ marginTop: "0.9rem" }}>
+        <h3>Mapped Devices ({devices.length})</h3>
+        {devices.length === 0 ? (
+          <div className="muted">No devices mapped for this building yet. Import a CSV above.</div>
+        ) : (
+          <div className="table-wrap compact">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Address</th>
+                  <th>Name</th>
+                  <th>Floor</th>
+                  <th>Zone ID</th>
+                  <th>Category</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {devices.map((d) =>
+                  editingId === d.id ? (
+                    <tr key={d.id}>
+                      <td className="mono">{d.panel_address}</td>
+                      <td>
+                        <input
+                          className="input input-sm"
+                          value={editDraft.custom_name}
+                          onChange={(e) => setEditDraft({ ...editDraft, custom_name: e.target.value })}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          className="input input-sm mono"
+                          value={editDraft.floor_code}
+                          onChange={(e) => setEditDraft({ ...editDraft, floor_code: e.target.value })}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          className="input input-sm mono"
+                          value={editDraft.svg_zone_id}
+                          onChange={(e) => setEditDraft({ ...editDraft, svg_zone_id: e.target.value })}
+                        />
+                      </td>
+                      <td>
+                        <select
+                          className="input input-sm"
+                          value={editDraft.category}
+                          onChange={(e) =>
+                            setEditDraft({
+                              ...editDraft,
+                              category: e.target.value as "FIRE" | "SUPPRESSION" | "SYSTEM",
+                            })
+                          }
+                        >
+                          <option value="FIRE">FIRE</option>
+                          <option value="SUPPRESSION">SUPPRESSION</option>
+                          <option value="SYSTEM">SYSTEM</option>
+                        </select>
+                      </td>
+                      <td>
+                        <div className="row">
+                          <button type="button" className="btn btn-sm btn-primary" onClick={() => handleSaveDevice(d.id)}>
+                            Save
+                          </button>
+                          <button type="button" className="btn btn-sm" onClick={() => setEditingId(null)}>
+                            Cancel
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : (
                     <tr key={d.id}>
                       <td className="mono">{d.panel_address}</td>
                       <td>{d.custom_name}</td>
@@ -191,13 +369,18 @@ export function AdminManager({ buildings, onChanged }: AdminManagerProps) {
                       <td>
                         <span className={`badge badge-${d.category.toLowerCase()}`}>{d.category}</span>
                       </td>
+                      <td>
+                        <button type="button" className="btn btn-sm" onClick={() => startEditDevice(d)}>
+                          Edit
+                        </button>
+                      </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+                  ),
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </section>
   );
