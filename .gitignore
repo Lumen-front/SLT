@@ -1,4 +1,5 @@
-# Rust build artifacts
+# Downloaded CI binaries & local runtime
+/bin
 /target
 Cargo.lock.bak
 
