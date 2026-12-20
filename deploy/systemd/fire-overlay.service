@@ -1,0 +1,21 @@
+[Unit]
+Description=Multi-Building Notifier N-6000 Fire Overlay Core Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/fire-overlay
+ExecStart=/opt/fire-overlay/core-server --config /opt/fire-overlay/config.toml
+Restart=always
+RestartSec=3
+User=fireoverlay
+Group=dialout
+
+# Security hardening (read-only panel overlay)
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/fire-overlay
+
+[Install]
+WantedBy=multi-user.target

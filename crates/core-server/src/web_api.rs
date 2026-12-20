@@ -11,6 +11,7 @@ use serde_json::json;
 use tower_http::cors::{Any, CorsLayer};
 use tracing::warn;
 
+use crate::daily_report;
 use crate::db;
 use crate::state::AppState;
 
@@ -47,6 +48,7 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/api/admin/hotlines", post(post_hotline))
         .route("/api/admin/hotlines/{id}", delete(delete_hotline))
+        .route("/api/report/daily", get(get_daily_report))
         .fallback(serve_embedded_ui)
         .layer(cors)
         .with_state(state)
@@ -402,6 +404,14 @@ async fn post_shuffle_reboots(State(state): State<AppState>) -> impl IntoRespons
             let _ = state.broadcast_snapshot().await;
             (StatusCode::OK, Json(json!({ "assignments": assignments })))
         }
+        Err(err) => api_err(StatusCode::INTERNAL_SERVER_ERROR, err),
+    }
+}
+
+async fn get_daily_report(State(state): State<AppState>) -> impl IntoResponse {
+    let tz = chrono_tz::Asia::Ho_Chi_Minh;
+    match daily_report::compile_daily_report(&state, tz, Utc::now()).await {
+        Ok(report) => (StatusCode::OK, Json(json!(report))),
         Err(err) => api_err(StatusCode::INTERNAL_SERVER_ERROR, err),
     }
 }

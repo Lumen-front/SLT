@@ -5,6 +5,8 @@ use clap::Parser;
 use core_server::config::AppConfig;
 use core_server::db;
 use core_server::parser::LineParser;
+use core_server::reboot_mgr;
+use core_server::relay_push;
 use core_server::state::AppState;
 use core_server::tcp_reader;
 use core_server::web_api;
@@ -45,6 +47,12 @@ async fn main() -> Result<()> {
         cfg.parser.comm_loss_timeout_secs,
         state.clone(),
     );
+    let _reboot_task = reboot_mgr::spawn_reboot_coordinator(
+        state.clone(),
+        cfg.reboot_coordinator.clone(),
+        cfg.server.timezone.clone(),
+    );
+    let _relay_task = relay_push::spawn_relay_worker(state.pool().clone(), cfg.cloudflare_relay);
 
     let app = web_api::build_router(state);
     let listener = TcpListener::bind(&cfg.server.bind_addr).await?;

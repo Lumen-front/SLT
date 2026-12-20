@@ -1,0 +1,23 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Fire Overlay Utility Console",
+  "version": "0.1.0",
+  "identifier": "vn.slt.fire-overlay",
+  "build": {
+    "frontendDist": "../../../web-ui/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "N-6000 Fire Overlay",
+        "width": 1366,
+        "height": 768,
+        "fullscreen": true,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' ws: wss: http: https:; img-src 'self' data:; style-src 'self' 'unsafe-inline'"
+    }
+  }
+}

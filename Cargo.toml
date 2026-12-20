@@ -14,13 +14,19 @@ license = "MIT"
 anyhow = "1"
 axum = { version = "0.8", features = ["ws"] }
 chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.10"
 clap = { version = "4", features = ["derive"] }
 csv = "1"
+hex = "0.4"
+hmac = "0.12"
 mime_guess = "2"
 regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 rust-embed = "8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+serialport = { version = "4", default-features = false }
+sha2 = "0.10"
 socket2 = { version = "0.5", features = ["all"] }
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "derive"] }
 tokio = { version = "1", features = ["full"] }

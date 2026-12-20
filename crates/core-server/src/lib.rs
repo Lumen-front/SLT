@@ -1,6 +1,10 @@
 pub mod config;
+pub mod daily_report;
 pub mod db;
+pub mod lte_modem;
 pub mod parser;
+pub mod reboot_mgr;
+pub mod relay_push;
 pub mod state;
 pub mod tcp_reader;
 pub mod web_api;

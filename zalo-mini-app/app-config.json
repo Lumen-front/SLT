@@ -1,0 +1,12 @@
+{
+  "app": {
+    "title": "N-6000 Fire Overlay",
+    "headerColor": "#FFFFFF",
+    "textColor": "black",
+    "statusBarColor": "#FFFFFF",
+    "actionBarHidden": false
+  },
+  "listCSS": [],
+  "listSyncJS": [],
+  "listAsyncJS": []
+}

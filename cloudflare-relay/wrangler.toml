@@ -1,0 +1,14 @@
+name = "fire-overlay-relay"
+main = "src/index.ts"
+compatibility_date = "2025-02-14"
+
+[[durable_objects.bindings]]
+name = "SITE_STATE"
+class_name = "SiteStateDO"
+
+[[migrations]]
+tag = "v1"
+new_classes = ["SiteStateDO"]
+
+[vars]
+ZALO_MINI_APP_URL = "https://zalo.me/s/YOUR_MINI_APP_ID/"
