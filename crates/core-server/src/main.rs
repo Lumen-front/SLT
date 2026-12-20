@@ -13,7 +13,10 @@ use tracing::info;
 use tracing_subscriber::EnvFilter;
 
 #[derive(Debug, Parser)]
-#[command(name = "core-server", about = "Multi-Building Notifier N-6000 Overlay Core")]
+#[command(
+    name = "core-server",
+    about = "Multi-Building Notifier N-6000 Overlay Core"
+)]
 struct Args {
     /// Path to TOML configuration file
     #[arg(short, long, default_value = "config.toml")]

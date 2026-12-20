@@ -198,28 +198,21 @@ pub async fn find_device(
     Ok(row)
 }
 
-pub async fn list_devices(
-    pool: &SqlitePool,
-    building_id: Option<i64>,
-) -> Result<Vec<DeviceRow>> {
+pub async fn list_devices(pool: &SqlitePool, building_id: Option<i64>) -> Result<Vec<DeviceRow>> {
     let rows = match building_id {
-        Some(bid) => {
-            sqlx::query_as::<_, DeviceRow>(
-                "SELECT id, building_id, panel_address, custom_name, floor_code, svg_zone_id, category
+        Some(bid) => sqlx::query_as::<_, DeviceRow>(
+            "SELECT id, building_id, panel_address, custom_name, floor_code, svg_zone_id, category
                  FROM devices WHERE building_id = ? ORDER BY panel_address ASC",
-            )
-            .bind(bid)
-            .fetch_all(pool)
-            .await?
-        }
-        None => {
-            sqlx::query_as::<_, DeviceRow>(
-                "SELECT id, building_id, panel_address, custom_name, floor_code, svg_zone_id, category
+        )
+        .bind(bid)
+        .fetch_all(pool)
+        .await?,
+        None => sqlx::query_as::<_, DeviceRow>(
+            "SELECT id, building_id, panel_address, custom_name, floor_code, svg_zone_id, category
                  FROM devices ORDER BY building_id ASC, panel_address ASC",
-            )
-            .fetch_all(pool)
-            .await?
-        }
+        )
+        .fetch_all(pool)
+        .await?,
     };
     Ok(rows)
 }

@@ -355,7 +355,11 @@ async fn serve_embedded_ui(uri: Uri) -> Response {
     }
 
     if let Some(index) = WebAssets::get("index.html") {
-        return ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], index.data).into_response();
+        return (
+            [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+            index.data,
+        )
+            .into_response();
     }
 
     (StatusCode::NOT_FOUND, "UI assets not bundled").into_response()

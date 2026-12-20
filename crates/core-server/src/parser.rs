@@ -112,7 +112,9 @@ mod tests {
             }
         );
         let wf = p.parse("ALARM WATERFLOW BLDG 2 FLOOR 05 SPRINKLER L07M005");
-        assert!(matches!(wf, ParsedLine::Event { ref description, .. } if infer_category(description) == "SUPPRESSION"));
+        assert!(
+            matches!(wf, ParsedLine::Event { ref description, .. } if infer_category(description) == "SUPPRESSION")
+        );
     }
 
     #[test]
