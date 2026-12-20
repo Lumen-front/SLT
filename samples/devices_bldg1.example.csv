@@ -1,0 +1,7 @@
+panel_address,custom_name,floor_code,svg_zone_id,category
+L01D001,Lobby Main Smoke Detector,L01,zone_l01_lobby,FIRE
+L01D012,Electrical Room Heat Detector,L01,zone_l01_elec,FIRE
+L04D018,Floor 5 North Corridor Smoke,L05,zone_l05_north,FIRE
+L07M005,Floor 5 Sprinkler Waterflow Switch,L05,zone_l05_sprinkler,SUPPRESSION
+L08M001,Server Room FM-200 Discharge,B1,zone_b1_server,SUPPRESSION
+L02M011,Floor 3 Horn Strobe Monitor,L03,zone_l03_corridor,SYSTEM

@@ -1,0 +1,70 @@
+# Fire Overlay Core Server Configuration
+[server]
+bind_addr = "0.0.0.0:8080"
+database_url = "sqlite://fire_overlay.db?mode=rwc"
+timezone = "Asia/Ho_Chi_Minh"
+admin_pin_hash = "CHANGE_ME_ARGON2_HASH"
+
+[parser]
+# Configurable regex for Honeywell Notifier N-6000 RS-232 ASCII printer output
+# Adjust after capturing 5-10 real lines from your N-6000 cabinet
+event_regex = '^(?P<state>ALARM|TROUBL|SUPERVISORY|CLEAR)\s+(?P<desc>.+?)\s+(?P<addr>L\d{2}[DM]\d{3})\b'
+reset_keyword = "SYSTEM RESET"
+comm_loss_timeout_secs = 10
+
+[[buildings]]
+id = 1
+display_name = "Building 1"
+tcp_host = "10.50.0.11"
+tcp_port = 4001
+
+[[buildings]]
+id = 2
+display_name = "Building 2"
+tcp_host = "10.50.0.12"
+tcp_port = 4001
+
+[[buildings]]
+id = 3
+display_name = "Building 3"
+tcp_host = "10.50.0.13"
+tcp_port = 4001
+
+[[buildings]]
+id = 4
+display_name = "Building 4"
+tcp_host = "10.50.0.14"
+tcp_port = 4001
+
+[[buildings]]
+id = 5
+display_name = "Building 5"
+tcp_host = "10.50.0.15"
+tcp_port = 4001
+
+[lte_modem]
+enabled = true
+# Windows: "COM4" | Linux: "/dev/ttyUSB2"
+serial_port = "/dev/ttyUSB2"
+baud_rate = 115200
+health_check_interval_secs = 300
+
+[cloudflare_relay]
+enabled = true
+worker_url = "https://fire-relay.your-subdomain.workers.dev/ingest"
+hmac_secret = "CHANGE_ME_64_CHAR_HEX_SECRET"
+heartbeat_interval_secs = 60
+retry_interval_secs = 10
+
+[daily_report]
+enabled = true
+send_time_hhmm = "07:30"
+send_via_zalo = true
+send_via_lte_sms = false
+
+[reboot_coordinator]
+enabled = true
+dry_run = true # Set to false only after verifying staggered schedule
+default_window_start = "03:00"
+default_window_end = "04:00"
+countdown_secs = 30

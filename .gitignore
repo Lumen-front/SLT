@@ -1,0 +1,21 @@
+# Rust build artifacts
+/target
+Cargo.lock.bak
+
+# SQLite runtime files
+*.db
+*.db-shm
+*.db-wal
+
+# Local config with secrets
+config.toml
+
+# Node / Web UI
+web-ui/node_modules
+web-ui/dist
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
