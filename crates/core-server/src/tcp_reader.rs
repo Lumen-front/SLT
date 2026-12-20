@@ -43,7 +43,6 @@ async fn run_building_reader(bldg: BuildingConfig, comm_loss_timeout: Duration, 
         match tokio::time::timeout(Duration::from_secs(5), TcpStream::connect(&addr)).await {
             Ok(Ok(stream)) => {
                 backoff_idx = 0;
-                down_since = None;
                 let was_lost = reported_loss;
                 reported_loss = false;
 
