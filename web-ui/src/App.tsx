@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AdminManager } from "./components/AdminManager";
 import { MachineModal } from "./components/MachineModal";
 import { StatusIcon } from "./components/StatusIcon";
-import { SvgFloorMap } from "./components/SvgFloorMap";
 import { useFireSocket } from "./hooks/useFireSocket";
 import {
   alertKind,
@@ -11,6 +10,7 @@ import {
   formatElapsed,
   kindLabel,
   priorityRank,
+  sortAlertsByPriority,
   sortBuildingsByPriority,
   type IssueKind,
 } from "./utils/severity";
@@ -19,15 +19,11 @@ export function App() {
   const { connected, buildings, machines, lte, hotlines, events, refreshSnapshot } =
     useFireSocket();
 
-  const [selectedId, setSelectedId] = useState<number>(1);
-  const [activeFloorCode, setActiveFloorCode] = useState<string>("L01");
-  const [pinned, setPinned] = useState<boolean>(false);
-  const [feedMode, setFeedMode] = useState<"active" | "all">("active");
-  const [muted, setMuted] = useState<boolean>(false);
-  const [adminOpen, setAdminOpen] = useState<boolean>(false);
-  const [machinesOpen, setMachinesOpen] = useState<boolean>(false);
-  const [nowSecs, setNowSecs] = useState<number>(() => Date.now() / 1000);
-  const lastAutoAlertRef = useRef<string>("");
+  const [selectedBuildingId, setSelectedBuildingId] = useState<number | null>(null);
+  const [logsOpen, setLogsOpen] = useState(false);
+  const [machinesOpen, setMachinesOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [nowSecs, setNowSecs] = useState(() => Date.now() / 1000);
 
   useEffect(() => {
     const t = window.setInterval(() => setNowSecs(Date.now() / 1000), 1000);
@@ -35,348 +31,241 @@ export function App() {
   }, []);
 
   const sortedBuildings = useMemo(() => sortBuildingsByPriority(buildings), [buildings]);
-
   const selectedBuilding = useMemo(
-    () => buildings.find((b) => b.id === selectedId) ?? sortedBuildings[0],
-    [buildings, selectedId, sortedBuildings],
+    () => buildings.find((b) => b.id === selectedBuildingId) ?? null,
+    [buildings, selectedBuildingId],
   );
 
-  // Compute global highest-severity issue for the 56px top banner
-  const globalStats = useMemo(() => {
-    let fire = 0;
-    let suppression = 0;
-    let commLoss = 0;
-    let trouble = 0;
-    let panelsOnline = 0;
+  const summary = useMemo(() => {
     let topKind: IssueKind = "NORMAL";
-    let topBuildingId: number | null = null;
-    let topFloor = "L01";
-    let topAddr = "";
-    let topBuildingName = "";
+    let issueBuildingCount = 0;
+    let totalAlerts = 0;
+    let topText = "";
 
     for (const b of sortedBuildings) {
-      if (b.comm_status === "ONLINE") panelsOnline++;
-      else commLoss++;
-
-      const bk = buildingKind(b);
-      if (priorityRank(bk) < priorityRank(topKind)) {
-        topKind = bk;
-        topBuildingId = b.id;
-        topBuildingName = b.display_name;
-        const first = b.active_alerts[0];
-        topFloor = first?.floor_code || "L01";
-        topAddr = first?.panel_address || "";
-      }
-
-      for (const a of b.active_alerts) {
-        const k = alertKind(a.state, a.category);
-        if (k === "FIRE") fire++;
-        else if (k === "SUPPRESSION") suppression++;
-        else if (k === "TROUBLE") trouble++;
+      const k = buildingKind(b);
+      if (k !== "NORMAL") issueBuildingCount++;
+      totalAlerts += b.active_alerts.length;
+      if (priorityRank(k) < priorityRank(topKind)) {
+        topKind = k;
+        const first = sortAlertsByPriority(b.active_alerts)[0];
+        topText = first
+          ? `${b.display_name} — ${first.custom_name}`
+          : `${b.display_name} — Panel connection lost`;
       }
     }
 
-    const pcsOnline = machines.filter((m) => m.status === "ONLINE").length;
-    return {
-      fire,
-      suppression,
-      commLoss,
-      trouble,
-      panelsOnline,
-      pcsOnline,
-      topKind,
-      topBuildingId,
-      topFloor,
-      topAddr,
-      topBuildingName,
-    };
-  }, [sortedBuildings, machines]);
+    return { topKind, issueBuildingCount, totalAlerts, topText };
+  }, [sortedBuildings]);
 
-  // Auto-focus map on newest FIRE/SUPPRESSION alert unless operator pinned the view
-  useEffect(() => {
-    if (pinned || sortedBuildings.length === 0) return;
-    const first = sortedBuildings[0];
-    const fk = buildingKind(first);
-    if (fk !== "FIRE" && fk !== "SUPPRESSION") return;
-    const topAlert = first.active_alerts[0];
-    if (!topAlert) return;
-    const sig = `${first.id}:${topAlert.panel_address}:${topAlert.triggered_at}`;
-    if (sig !== lastAutoAlertRef.current) {
-      lastAutoAlertRef.current = sig;
-      setSelectedId(first.id);
-      if (topAlert.floor_code && topAlert.floor_code !== "UNKNOWN") {
-        setActiveFloorCode(topAlert.floor_code);
-      }
-    }
-  }, [sortedBuildings, pinned]);
-
-  const activeFeedItems = useMemo(() => {
-    const items: Array<{
-      key: string;
-      buildingId: number;
-      buildingName: string;
-      kind: IssueKind;
-      title: string;
-      floor: string;
-      addr: string;
-      timestamp: number;
-    }> = [];
-
-    for (const b of sortedBuildings) {
-      if (b.comm_status === "COMM_LOSS") {
-        items.push({
-          key: `comm-${b.id}`,
-          buildingId: b.id,
-          buildingName: b.display_name,
-          kind: "COMM_LOSS",
-          title: "Panel TCP Communication Lost",
-          floor: "PANEL",
-          addr: "TCP",
-          timestamp: nowSecs,
-        });
-      }
-      for (const a of b.active_alerts) {
-        items.push({
-          key: `${b.id}-${a.panel_address}`,
-          buildingId: b.id,
-          buildingName: b.display_name,
-          kind: alertKind(a.state, a.category),
-          title: a.custom_name,
-          floor: a.floor_code,
-          addr: a.panel_address,
-          timestamp: a.triggered_at,
-        });
-      }
-    }
-    items.sort((x, y) => {
-      const r = priorityRank(x.kind) - priorityRank(y.kind);
-      return r !== 0 ? r : y.timestamp - x.timestamp;
-    });
-    return items;
-  }, [sortedBuildings, nowSecs]);
+  const primaryHotline =
+    hotlines.find((h) => h.is_primary) ??
+    hotlines[0] ?? { id: -1, label: "Fire Hotline", phone_number: "114", is_primary: true };
 
   const bldgNameMap = useMemo(
     () => new Map(buildings.map((b) => [b.id, b.display_name])),
     [buildings],
   );
 
-  const hotlineDisplay =
-    hotlines.length > 0
-      ? hotlines.slice(0, 2)
-      : [{ id: -1, label: "PCCC", phone_number: "114", is_primary: true }];
-
-  const handleJumpToTopIssue = () => {
-    if (globalStats.topBuildingId === null) return;
-    setSelectedId(globalStats.topBuildingId);
-    if (globalStats.topFloor && globalStats.topFloor !== "UNKNOWN") {
-      setActiveFloorCode(globalStats.topFloor);
-    }
-  };
-
   return (
-    <div className="hmi-shell">
-      {/* 56px Top Status Banner */}
-      <header className={`hmi-topbar severity-${globalStats.topKind.toLowerCase()}`}>
-        <div className="banner-left">
-          <StatusIcon kind={globalStats.topKind} size={18} />
-          {globalStats.topKind === "NORMAL" ? (
-            <span className="banner-text">
-              ALL {buildings.length} BUILDINGS NORMAL • {globalStats.panelsOnline}/{buildings.length}{" "}
-              PANELS ONLINE • {globalStats.pcsOnline}/{machines.length} PCs ONLINE
-            </span>
+    <div className="app-page">
+      {/* Simple, High-Contrast Top Bar */}
+      <header className={`top-header severity-${summary.topKind.toLowerCase()}`}>
+        <div className="top-status">
+          <StatusIcon kind={summary.topKind} size={22} />
+          {summary.topKind === "NORMAL" ? (
+            <span>All {buildings.length} buildings normal</span>
           ) : (
-            <>
-              <span className="banner-text">
-                [{kindLabel(globalStats.topKind)}
-                {globalStats.fire > 0 ? `: ${globalStats.fire}` : ""}]{" "}
-                {globalStats.topBuildingName}
-                {globalStats.topFloor ? ` — ${globalStats.topFloor}` : ""}
-                {globalStats.topAddr ? ` (${globalStats.topAddr})` : ""}
-              </span>
-              <button type="button" className="jump-btn" onClick={handleJumpToTopIssue}>
-                JUMP TO FLOOR
-              </button>
-            </>
+            <span>
+              {kindLabel(summary.topKind)}: {summary.topText}
+            </span>
           )}
         </div>
 
-        <div className="topbar-right">
-          <span className="topbar-chip mono">
-            LTE: {lte.registered ? `${lte.csq ?? "—"}/31` : "OFFLINE"}
-          </span>
-          {hotlineDisplay.map((h) => (
-            <a
-              key={h.id}
-              className="topbar-chip mono"
-              href={/^\+?\d+$/.test(h.phone_number.replace(/\s+/g, "")) ? `tel:${h.phone_number}` : undefined}
-            >
-              {h.label}: <strong>{h.phone_number}</strong>
-            </a>
-          ))}
-          <span className="topbar-chip mono">{connected ? "WS LIVE" : "RETRYING"}</span>
+        <div className="top-actions">
+          <a
+            className="hotline-link mono"
+            href={
+              /^\+?\d+$/.test(primaryHotline.phone_number.replace(/\s+/g, ""))
+                ? `tel:${primaryHotline.phone_number}`
+                : undefined
+            }
+          >
+            {primaryHotline.label}: {primaryHotline.phone_number}
+          </a>
+          <button type="button" className="header-btn" onClick={() => setLogsOpen(true)}>
+            Logs
+          </button>
+          {machines.length > 0 && (
+            <button type="button" className="header-btn" onClick={() => setMachinesOpen(true)}>
+              PCs
+            </button>
+          )}
+          <button type="button" className="header-btn" onClick={() => setAdminOpen(true)}>
+            Admin
+          </button>
         </div>
       </header>
 
-      {/* 3-Column Fixed Viewport Body */}
-      <div className="hmi-body">
-        {/* Left Rail (260px): 5 Buildings Sorted by Issue */}
-        <aside className="hmi-rail-left">
-          <div className="hmi-card" style={{ flex: 1 }}>
-            <div className="rail-section-head">
-              <span>{buildings.length} Buildings (Issue-First)</span>
-              <span className="mono">{globalStats.panelsOnline}/{buildings.length}</span>
-            </div>
-            <div className="bldg-list">
-              {sortedBuildings.map((b) => {
-                const k = buildingKind(b);
-                const floors = Array.from(
-                  new Set(b.active_alerts.map((a) => a.floor_code).filter((f) => f && f !== "UNKNOWN")),
-                );
-                return (
-                  <button
-                    key={b.id}
-                    type="button"
-                    className={`bldg-item kind-${k.toLowerCase()} ${
-                      selectedBuilding?.id === b.id ? "selected" : ""
-                    }`}
-                    onClick={() => setSelectedId(b.id)}
-                  >
-                    <div className="bldg-item-top">
-                      <span className="bldg-item-name">{b.display_name}</span>
-                      <span className={`status-pill kind-${k.toLowerCase()}`}>
-                        <StatusIcon kind={k} size={11} />
-                        {kindLabel(k)}
-                      </span>
-                    </div>
-                    <div className="bldg-item-meta">
-                      <span>{b.active_alerts.length} alert(s)</span>
-                      <span className="mono">
-                        {b.comm_status === "ONLINE" ? "TCP OK" : "TCP LOST"}
-                      </span>
-                    </div>
-                    {floors.length > 0 && (
-                      <div className="floor-tag-row">
-                        {floors.map((f) => (
-                          <span key={f} className="floor-mini-tag mono">
-                            {f}
-                          </span>
-                        ))}
+      {/* Spacious Main Content */}
+      <main className="main-container">
+        {!connected && (
+          <div className="conn-banner">
+            Live connection lost — trying to reconnect to server…
+          </div>
+        )}
+
+        <section>
+          <p className="section-label">
+            Buildings{summary.issueBuildingCount > 0 ? ` — ${summary.issueBuildingCount} need attention` : ""}
+          </p>
+          <div className="buildings-grid">
+            {sortedBuildings.map((b) => {
+              const k = buildingKind(b);
+              const topAlert = sortAlertsByPriority(b.active_alerts)[0];
+              const isNormal = k === "NORMAL";
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  className={`bcard kind-${k.toLowerCase()}`}
+                  onClick={() => setSelectedBuildingId(b.id)}
+                >
+                  <div className="bcard-top">
+                    <span className="bcard-name">{b.display_name}</span>
+                    <span className={`bcard-status kind-${k.toLowerCase()}`}>
+                      <StatusIcon kind={k} size={13} />
+                      {kindLabel(k)}
+                    </span>
+                  </div>
+
+                  {!isNormal && topAlert && (
+                    <>
+                      <div className="bcard-issue">{topAlert.custom_name}</div>
+                      <div className="bcard-sub mono">
+                        {topAlert.floor_code !== "UNKNOWN" ? `${topAlert.floor_code} • ` : ""}
+                        {topAlert.panel_address} • {formatElapsed(topAlert.triggered_at, nowSecs)}
+                        {b.active_alerts.length > 1 ? ` • +${b.active_alerts.length - 1} more` : ""}
                       </div>
-                    )}
-                  </button>
-                );
-              })}
+                    </>
+                  )}
+
+                  {!isNormal && !topAlert && b.comm_status === "COMM_LOSS" && (
+                    <div className="bcard-issue">Panel connection lost</div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      </main>
+
+      {/* Building Detail Drawer (only shown when operator clicks a building) */}
+      {selectedBuilding && (
+        <div className="overlay-backdrop" onClick={() => setSelectedBuildingId(null)}>
+          <div className="drawer-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="drawer-head">
+              <div>
+                <h2>{selectedBuilding.display_name}</h2>
+                <span className="muted">
+                  Panel link: {selectedBuilding.comm_status === "ONLINE" ? "Connected" : "Lost"}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setSelectedBuildingId(null)}
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="drawer-body">
+              {selectedBuilding.active_alerts.length === 0 &&
+              selectedBuilding.comm_status === "ONLINE" ? (
+                <div className="calm-box">No active issues in {selectedBuilding.display_name}.</div>
+              ) : (
+                <>
+                  {selectedBuilding.comm_status === "COMM_LOSS" && (
+                    <div className="detail-alert-card kind-comm_loss">
+                      <span className="status-pill kind-comm_loss" style={{ width: "fit-content" }}>
+                        <StatusIcon kind="COMM_LOSS" size={12} />
+                        COMM LOSS
+                      </span>
+                      <div className="detail-alert-title">Panel TCP connection lost</div>
+                      <div className="detail-alert-meta">
+                        Check the Moxa NPort or fiber link for this building.
+                      </div>
+                    </div>
+                  )}
+
+                  {sortAlertsByPriority(selectedBuilding.active_alerts).map((a) => {
+                    const k = alertKind(a.state, a.category);
+                    return (
+                      <div
+                        key={a.panel_address}
+                        className={`detail-alert-card kind-${k.toLowerCase()}`}
+                      >
+                        <div className="row" style={{ justifyContent: "space-between" }}>
+                          <span className={`status-pill kind-${k.toLowerCase()}`}>
+                            <StatusIcon kind={k} size={12} />
+                            {kindLabel(k)}
+                          </span>
+                          <span className="muted mono">
+                            {formatElapsed(a.triggered_at, nowSecs)}
+                          </span>
+                        </div>
+                        <div className="detail-alert-title">{a.custom_name}</div>
+                        <div className="detail-alert-meta mono">
+                          Address: {a.panel_address}
+                          {a.floor_code !== "UNKNOWN" ? ` • Floor: ${a.floor_code}` : ""}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </>
+              )}
+
+              <div className="calm-box">
+                2D floor maps will appear here once imported in <strong>Admin</strong>.
+              </div>
             </div>
           </div>
+        </div>
+      )}
 
-          <button type="button" className="pc-strip-btn" onClick={() => setMachinesOpen(true)}>
-            <div className="pc-strip-head">
-              <span>Utility PCs ({globalStats.pcsOnline}/{machines.length})</span>
-              <span>Details ›</span>
+      {/* Event Logs Drawer (only shown on demand) */}
+      {logsOpen && (
+        <div className="overlay-backdrop" onClick={() => setLogsOpen(false)}>
+          <div className="drawer-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="drawer-head">
+              <h2>Event History</h2>
+              <button type="button" className="btn" onClick={() => setLogsOpen(false)}>
+                Close
+              </button>
             </div>
-            {machines.length === 0 ? (
-              <span className="muted">No heartbeats yet — click to view</span>
-            ) : (
-              <div className="pc-dots">
-                {machines.slice(0, 6).map((m, idx) => (
-                  <span
-                    key={m.machine_id}
-                    className={`pc-dot mono ${m.status !== "ONLINE" ? "offline" : ""}`}
-                  >
-                    PC-{idx + 1}
-                  </span>
-                ))}
-              </div>
-            )}
-          </button>
-        </aside>
-
-        {/* Center Stage: 2D SVG Floor Plan + Operator Map Editor */}
-        <main className="hmi-center">
-          <SvgFloorMap
-            buildings={sortedBuildings}
-            selectedBuilding={selectedBuilding}
-            activeFloorCode={activeFloorCode}
-            onSelectBuilding={setSelectedId}
-            onSelectFloor={setActiveFloorCode}
-            pinned={pinned}
-            onTogglePin={() => setPinned((p) => !p)}
-            nowSecs={nowSecs}
-            onSaved={refreshSnapshot}
-          />
-        </main>
-
-        {/* Right Rail (340px): Live Issue Feed + Mute + Admin */}
-        <aside className="hmi-rail-right">
-          <div className="hmi-card feed-card">
-            <div className="rail-section-head">
-              <span>Live Issue Feed</span>
-              <div className="row">
-                <button
-                  type="button"
-                  className={`btn btn-sm ${feedMode === "active" ? "btn-active" : ""}`}
-                  onClick={() => setFeedMode("active")}
-                >
-                  Active ({activeFeedItems.length})
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${feedMode === "all" ? "btn-active" : ""}`}
-                  onClick={() => setFeedMode("all")}
-                >
-                  All Logs
-                </button>
-              </div>
-            </div>
-
-            <div className="feed-scroll">
-              {feedMode === "active" ? (
-                activeFeedItems.length === 0 ? (
-                  <div className="empty-state">All clear. No active alarms or faults.</div>
-                ) : (
-                  activeFeedItems.map((item) => (
-                    <div
-                      key={item.key}
-                      className={`feed-row kind-${item.kind.toLowerCase()}`}
-                      onClick={() => {
-                        setSelectedId(item.buildingId);
-                        if (item.floor && item.floor !== "UNKNOWN" && item.floor !== "PANEL") {
-                          setActiveFloorCode(item.floor);
-                        }
-                      }}
-                    >
-                      <div className="feed-row-top">
-                        <span className={`status-pill kind-${item.kind.toLowerCase()}`}>
-                          <StatusIcon kind={item.kind} size={11} />
-                          {kindLabel(item.kind)}
-                        </span>
-                        <span className="mono muted">{formatElapsed(item.timestamp, nowSecs)}</span>
-                      </div>
-                      <div className="feed-row-title">{item.title}</div>
-                      <div className="feed-row-sub mono">
-                        {item.buildingName} • {item.floor} • {item.addr}
-                      </div>
-                    </div>
-                  ))
-                )
-              ) : events.length === 0 ? (
-                <div className="empty-state">No event logs recorded yet.</div>
+            <div className="drawer-body">
+              {events.length === 0 ? (
+                <div className="calm-box">No events recorded yet.</div>
               ) : (
                 events.map((e, idx) => {
                   const k = alertKind(e.state, e.category);
                   return (
-                    <div key={`${e.id}-${idx}`} className={`feed-row kind-${k.toLowerCase()}`}>
-                      <div className="feed-row-top">
+                    <div
+                      key={`${e.id}-${idx}`}
+                      className={`detail-alert-card kind-${k.toLowerCase()}`}
+                    >
+                      <div className="row" style={{ justifyContent: "space-between" }}>
                         <span className={`status-pill kind-${k.toLowerCase()}`}>
                           <StatusIcon kind={k} size={11} />
                           {e.state}
                         </span>
-                        <span className="mono muted">{formatClock(e.created_at)}</span>
+                        <span className="muted mono">{formatClock(e.created_at)}</span>
                       </div>
-                      <div className="feed-row-title">{e.message}</div>
-                      <div className="feed-row-sub mono">
+                      <div className="detail-alert-title">{e.message}</div>
+                      <div className="detail-alert-meta mono">
                         {bldgNameMap.get(e.building_id) ?? `Building ${e.building_id}`}
-                        {e.floor_code ? ` • ${e.floor_code}` : ""}
+                        {e.floor_code && e.floor_code !== "UNKNOWN" ? ` • ${e.floor_code}` : ""}
                         {e.panel_address ? ` • ${e.panel_address}` : ""}
                       </div>
                     </div>
@@ -385,29 +274,26 @@ export function App() {
               )}
             </div>
           </div>
+        </div>
+      )}
 
-          <div className="right-actions">
-            <button
-              type="button"
-              className={`btn ${muted ? "btn-active" : ""}`}
-              onClick={() => setMuted((m) => !m)}
-            >
-              {muted ? "Siren Muted" : "Mute Siren"}
-            </button>
-            <button type="button" className="btn btn-primary" onClick={() => setAdminOpen(true)}>
-              Admin
-            </button>
-          </div>
-        </aside>
-      </div>
+      {/* Utility PCs Modal (only shown on demand) */}
+      {machinesOpen && (
+        <MachineModal
+          machines={machines}
+          lte={lte}
+          onClose={() => setMachinesOpen(false)}
+          onChanged={refreshSnapshot}
+        />
+      )}
 
-      {/* Admin Slide-Over Drawer */}
+      {/* Admin Drawer (only shown on demand) */}
       {adminOpen && (
         <div className="overlay-backdrop" onClick={() => setAdminOpen(false)}>
           <div className="drawer-panel" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-head">
-              <h2>Admin Configuration (Read-Only Panel Overlay)</h2>
-              <button type="button" className="btn btn-sm" onClick={() => setAdminOpen(false)}>
+              <h2>Admin Settings</h2>
+              <button type="button" className="btn" onClick={() => setAdminOpen(false)}>
                 Close
               </button>
             </div>
@@ -420,16 +306,6 @@ export function App() {
             </div>
           </div>
         </div>
-      )}
-
-      {/* Utility PC Telemetry Modal */}
-      {machinesOpen && (
-        <MachineModal
-          machines={machines}
-          lte={lte}
-          onClose={() => setMachinesOpen(false)}
-          onChanged={refreshSnapshot}
-        />
       )}
     </div>
   );
