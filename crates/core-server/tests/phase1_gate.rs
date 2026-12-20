@@ -141,19 +141,27 @@ async fn tcp_reader_detects_comm_loss_and_recovers() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(db::list_active_alerts(&pool).await.unwrap().len(), 1);
 
-    // Drop panel connection and wait past 1s comm_loss timeout
+    // Drop panel connection and wait until COMM_LOSS fires (Windows RST/refuse can take ~2s)
     drop(sock);
     drop(listener);
-    tokio::time::sleep(Duration::from_millis(2400)).await;
-
-    let snap = state.build_snapshot().await.unwrap();
-    match snap {
-        WsMessage::Snapshot { buildings, .. } => {
-            assert_eq!(buildings[0].comm_status, CommStatus::CommLoss);
-            // COMM_LOSS must NOT pollute active_alerts
-            assert_eq!(buildings[0].active_alerts.len(), 1);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(6);
+    loop {
+        let snap = state.build_snapshot().await.unwrap();
+        match snap {
+            WsMessage::Snapshot { buildings, .. } => {
+                if buildings[0].comm_status == CommStatus::CommLoss {
+                    // COMM_LOSS must NOT pollute active_alerts
+                    assert_eq!(buildings[0].active_alerts.len(), 1);
+                    break;
+                }
+            }
+            _ => panic!("expected SNAPSHOT"),
         }
-        _ => panic!("expected SNAPSHOT"),
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "timed out waiting for COMM_LOSS"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
     }
 
     for h in readers {

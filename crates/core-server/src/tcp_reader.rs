@@ -35,12 +35,13 @@ async fn run_building_reader(bldg: BuildingConfig, comm_loss_timeout: Duration, 
     let mut down_since: Option<Instant> = Some(Instant::now());
     let mut reported_loss = false;
 
+    let connect_timeout = Duration::from_secs(5).min(comm_loss_timeout);
     loop {
         info!(
             building_id = bldg.id,
             addr, "connecting to N-6000 TCP stream"
         );
-        match tokio::time::timeout(Duration::from_secs(5), TcpStream::connect(&addr)).await {
+        match tokio::time::timeout(connect_timeout, TcpStream::connect(&addr)).await {
             Ok(Ok(stream)) => {
                 backoff_idx = 0;
                 let was_lost = reported_loss;
