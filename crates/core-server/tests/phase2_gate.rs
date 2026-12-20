@@ -10,12 +10,7 @@ use tokio::net::{TcpListener, TcpStream};
 const DEFAULT_REGEX: &str =
     r"^(?P<state>ALARM|TROUBL|SUPERVISORY|CLEAR)\s+(?P<desc>.+?)\s+(?P<addr>L\d{2}[DM]\d{3})\b";
 
-async fn http_request(
-    port: u16,
-    method: &str,
-    path: &str,
-    body: Option<&str>,
-) -> (String, String) {
+async fn http_request(port: u16, method: &str, path: &str, body: Option<&str>) -> (String, String) {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
     let payload = body.unwrap_or("");
     let req = if body.is_some() {
@@ -93,8 +88,13 @@ async fn embedded_ui_is_offline_and_admin_updates_broadcast_live() {
         "csv": "panel_address,custom_name,floor_code,svg_zone_id,category\nL01D001,Old Name,L01,zone_l01_lobby,FIRE\n"
     })
     .to_string();
-    let (head, body) = http_request(port, "POST", "/api/admin/devices/import-csv", Some(&csv_body))
-        .await;
+    let (head, body) = http_request(
+        port,
+        "POST",
+        "/api/admin/devices/import-csv",
+        Some(&csv_body),
+    )
+    .await;
     assert!(head.starts_with("HTTP/1.1 200"));
     assert!(body.contains(r#""imported":1"#));
     let _ = rx.recv().await.unwrap();
@@ -105,7 +105,9 @@ async fn embedded_ui_is_offline_and_admin_updates_broadcast_live() {
         port,
         "PATCH",
         &format!("/api/admin/devices/{dev_id}"),
-        Some(r#"{"custom_name":"Main Lobby Smoke","svg_zone_id":"zone_l01_main","category":"FIRE"}"#),
+        Some(
+            r#"{"custom_name":"Main Lobby Smoke","svg_zone_id":"zone_l01_main","category":"FIRE"}"#,
+        ),
     )
     .await;
     assert!(head.starts_with("HTTP/1.1 200"));
@@ -120,13 +122,8 @@ async fn embedded_ui_is_offline_and_admin_updates_broadcast_live() {
         "svg_content": "<svg><rect id=\"zone_l05_sprinkler\" /></svg>"
     })
     .to_string();
-    let (head, _) = http_request(
-        port,
-        "POST",
-        "/api/admin/floors/1/L05/svg",
-        Some(&svg_body),
-    )
-    .await;
+    let (head, _) =
+        http_request(port, "POST", "/api/admin/floors/1/L05/svg", Some(&svg_body)).await;
     assert!(head.starts_with("HTTP/1.1 200"));
     let _ = rx.recv().await.unwrap();
 
