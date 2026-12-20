@@ -68,11 +68,10 @@ pub async fn flush_outbound_queue(
     client: &reqwest::Client,
     cfg: &CloudflareRelayConfig,
 ) -> Result<usize> {
-    let rows: Vec<(i64, String)> = sqlx::query_as(
-        "SELECT id, payload_json FROM outbound_queue ORDER BY id ASC LIMIT 25",
-    )
-    .fetch_all(pool)
-    .await?;
+    let rows: Vec<(i64, String)> =
+        sqlx::query_as("SELECT id, payload_json FROM outbound_queue ORDER BY id ASC LIMIT 25")
+            .fetch_all(pool)
+            .await?;
 
     let mut sent = 0usize;
     for (id, body) in rows {
@@ -100,7 +99,10 @@ pub async fn flush_outbound_queue(
     Ok(sent)
 }
 
-pub fn spawn_relay_worker(pool: SqlitePool, cfg: CloudflareRelayConfig) -> Option<tokio::task::JoinHandle<()>> {
+pub fn spawn_relay_worker(
+    pool: SqlitePool,
+    cfg: CloudflareRelayConfig,
+) -> Option<tokio::task::JoinHandle<()>> {
     if !cfg.enabled || cfg.worker_url.trim().is_empty() {
         return None;
     }

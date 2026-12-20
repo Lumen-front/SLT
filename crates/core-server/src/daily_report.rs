@@ -35,11 +35,14 @@ pub async fn compile_daily_report(
     let snap = state.build_snapshot().await?;
     let (buildings, lte) = match snap {
         WsMessage::Snapshot { buildings, lte, .. } => (buildings, lte),
-        _ => (Vec::new(), crate::state::SnapshotLte {
-            registered: false,
-            csq: None,
-            last_checked_at: None,
-        }),
+        _ => (
+            Vec::new(),
+            crate::state::SnapshotLte {
+                registered: false,
+                csq: None,
+                last_checked_at: None,
+            },
+        ),
     };
 
     let machines = db::list_machines(state.pool()).await?;

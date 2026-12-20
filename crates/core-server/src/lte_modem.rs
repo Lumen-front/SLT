@@ -108,8 +108,8 @@ pub fn parse_creg(resp: &str) -> bool {
     let Some(idx) = resp.find("+CREG:") else {
         return false;
     };
-    let rest = resp[idx + 6..].trim();
-    let mut parts = rest.split(',');
+    let line = resp[idx + 6..].lines().next().unwrap_or("").trim();
+    let mut parts = line.split(',');
     let _mode = parts.next();
     matches!(parts.next().map(str::trim), Some("1" | "5"))
 }
